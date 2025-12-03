@@ -1,0 +1,937 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Adaptive Unified Real-time Analyzer — Real‑Time Dashboard</title>
+  <style>
+    :root{
+      --bg:#0b0f14; --fg:#e6edf3; --muted:#9fb0c3; --card:#121822; --bord:#1c2633;
+      --ok:#17c964; --warn:#f5a524; --bad:#f31260; --info:#0070f3;
+    }
+    @keyframes pulse-red {
+      0%, 100% { opacity: 0.8; transform: scale(1); }
+      50% { opacity: 1; transform: scale(1.05); }
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--fg);font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, 'Helvetica Neue', Arial, 'Noto Sans', 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol';}
+    header{position:sticky;top:0;z-index:10;background:linear-gradient(180deg, rgba(11,15,20,.95), rgba(11,15,20,.6));backdrop-filter:blur(8px);border-bottom:1px solid var(--bord);}
+    .wrap{max-width:1100px;margin:0 auto;padding:16px}
+    h1{font-size:20px;margin:0 0 4px 0}
+    .sub{color:var(--muted);font-size:13px}
+    .toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+    button, input, select{background:#0e141d;color:var(--fg);border:1px solid var(--bord);border-radius:8px;padding:8px 10px;font-size:14px}
+    button{cursor:pointer}
+    button.primary{background:#0e1f36;border-color:#173657}
+    button:disabled{opacity:.6;cursor:not-allowed}
+    .status-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:baseline}
+    .status-ok{background:var(--ok)} .status-bad{background:var(--bad)} .status-warn{background:var(--warn)}
+    main .grid{display:grid;grid-template-columns:2fr 1fr;gap:16px;margin-top:16px}
+    .right-column{display:flex;flex-direction:column;gap:16px}
+    /* Chatbot Styles */
+    .chatbot-panel{display:flex;flex-direction:column;height:400px;max-height:400px}
+    .chatbot-header{padding:12px 14px;border-bottom:1px solid var(--bord);font-weight:600;font-size:14px}
+    .chatbot-messages{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:12px;min-height:0}
+    .chatbot-messages::-webkit-scrollbar{width:6px}
+    .chatbot-messages::-webkit-scrollbar-track{background:transparent}
+    .chatbot-messages::-webkit-scrollbar-thumb{background:var(--bord);border-radius:3px}
+    .chatbot-message{display:flex;flex-direction:column;gap:6px;animation:fadeIn 0.3s ease-in}
+    @keyframes fadeIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+    .chatbot-message.user{align-items:flex-end}
+    .chatbot-message.assistant{align-items:flex-start}
+    .chat-bubble{padding:10px 14px;border-radius:12px;max-width:85%;word-wrap:break-word;font-size:13px;line-height:1.5}
+    .chat-bubble.user{background:var(--info);color:#fff;border-bottom-right-radius:4px}
+    .chat-bubble.assistant{background:var(--card);border:1px solid var(--bord);color:var(--fg);border-bottom-left-radius:4px}
+    .chat-response-details{margin-top:8px;padding:8px;background:rgba(0,0,0,0.2);border-radius:8px;font-size:12px}
+    .chat-severity{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600;margin-right:6px}
+    .chat-severity.low{background:#22402e;color:#7ee2a8}
+    .chat-severity.medium{background:#4d3a10;color:#ffd18b}
+    .chat-severity.high{background:#4a1422;color:#ff99bb}
+    .chat-classification{margin:4px 0;color:var(--muted)}
+    .chat-mitigation{margin-top:6px;padding-top:6px;border-top:1px solid var(--bord);color:var(--fg)}
+    .chatbot-input-area{display:flex;gap:8px;padding:12px;border-top:1px solid var(--bord)}
+    .chatbot-input-area input{flex:1;background:#0e141d;color:var(--fg);border:1px solid var(--bord);border-radius:8px;padding:10px 12px;font-size:13px}
+    .chatbot-input-area input:focus{outline:none;border-color:var(--info)}
+    .chatbot-send{background:var(--info);color:#fff;border:none;padding:10px 20px;border-radius:8px;cursor:pointer;font-weight:600;font-size:13px;transition:background 0.2s}
+    .chatbot-send:hover{background:#0052cc}
+    .chatbot-send:disabled{opacity:0.5;cursor:not-allowed}
+    .chatbot-loading{display:inline-block;width:16px;height:16px;border:2px solid var(--muted);border-top-color:var(--info);border-radius:50%;animation:spin 0.8s linear infinite;margin-right:8px}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    .card{background:var(--card);border:1px solid var(--bord);border-radius:14px;padding:14px}
+    .list{display:flex;flex-direction:column;gap:10px;max-height:70vh;overflow:auto;padding-right:4px}
+    .event{border:1px solid var(--bord);border-radius:12px;padding:10px}
+    .title{display:flex;justify-content:space-between;gap:8px;align-items:center}
+    .tiny{font-size:12px;color:var(--muted)}
+    .badgeb{display:inline-flex;gap:6px;flex-wrap:wrap}
+    .badge{border:1px solid var(--bord);border-radius:999px;padding:4px 8px;font-size:12px}
+    .sev-low{border-color:#22402e;color:#7ee2a8}
+    .sev-med{border-color:#4d3a10;color:#ffd18b}
+    .sev-high{border-color:#4a1422;color:#ff99bb}
+    .pill{background:#0e141d;border:1px solid var(--bord);border-radius:8px;padding:4px 8px;font-size:12px;color:var(--muted)}
+    .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+    .kv{display:grid;grid-template-columns:120px 1fr;gap:6px;margin-top:6px}
+    .section-title{font-weight:600;margin:0 0 8px 0}
+    .incidents .card{padding:10px}
+    .muted{color:var(--muted)}
+    .danger{color:var(--bad)}
+    .ok{color:var(--ok)}
+    .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <div style="display: flex; align-items: center; gap: 12px;">
+        <div style="width: 40px; height: 40px; background: linear-gradient(135deg, #dc2626, #b91c1c); border-radius: 8px; display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden;">
+          <div style="position: absolute; top: -2px; left: -2px; right: -2px; bottom: -2px; background: linear-gradient(45deg, #ef4444, #dc2626, #b91c1c, #991b1b); border-radius: 8px; opacity: 0.8; animation: pulse-red 2s infinite;"></div>
+          <svg style="width: 24px; height: 24px; color: white; z-index: 1;" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M12 2L13.09 8.26L20 9L13.09 9.74L12 16L10.91 9.74L4 9L10.91 8.26L12 2Z"/>
+            <path d="M12 2L2 7L12 12L22 7L12 2Z" opacity="0.3"/>
+            <path d="M12 12L2 17L12 22L22 17L12 12Z" opacity="0.2"/>
+          </svg>
+        </div>
+        <h1>Adaptive Unified Real-time Analyzer</h1>
+      </div>
+      <div class="sub">
+        <span id="conn"><span class="status-dot status-bad"></span>Disconnected</span> •
+        Stream live process, network & file events. Detect via anomaly + YARA. Map to MITRE.
+      </div>
+      <div class="toolbar">
+        <button id="btnConnect" class="primary">Disconnect</button>
+        <button id="btnPause">Pause</button>
+        <button id="btnIncidents">Load Incidents</button>
+        <button id="btnYara">Reload YARA</button>
+        <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;">
+          <button id="btnTTPXHunter" class="primary" title="Extract TTPs from threat reports">🎯 TTP Extraction</button>
+          <button id="btnScanPage" class="primary" title="Scan a file for threats">🗂️ Scan File</button>
+          <button id="btnTestMalicious" class="primary" title="Test URL Safety">🔍 Test Malicious Site</button>
+        </div>
+        <label class="pill"><input id="chkSusp" type="checkbox" /> Show only suspicious</label>
+        <label class="pill" title="Automatically block malicious downloads">
+          <input id="chkBlockDownloads" type="checkbox" checked /> 🛡️ Block Downloads
+        </label>
+        <input id="txtSearch" placeholder="Search name / path / cmdline…" style="flex:1" />
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="grid">
+      <section class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:8px">
+          <div class="section-title">Live Monitoring</div>
+          <div class="tiny"><span id="totalCount">0</span> total events</div>
+        </div>
+        
+        <!-- Event Type Tabs -->
+        <div class="row" style="margin-bottom:12px;gap:4px">
+          <button id="tabProcess" class="pill" style="background:var(--card);border:1px solid var(--bord);cursor:pointer">Process <span id="procCount">0</span></button>
+          <button id="tabNetwork" class="pill" style="background:var(--card);border:1px solid var(--bord);cursor:pointer">Network <span id="netCount">0</span></button>
+          <button id="tabFile" class="pill" style="background:var(--card);border:1px solid var(--bord);cursor:pointer">Files <span id="fileCount">0</span></button>
+        </div>
+        
+        <!-- Event Lists -->
+        <div id="processEvents" class="list" style="display:block"></div>
+        <div id="networkEvents" class="list" style="display:none"></div>
+        <div id="fileEvents" class="list" style="display:none"></div>
+      </section>
+
+      <aside class="right-column">
+        <div class="card chatbot-panel">
+          <div class="chatbot-header">🛡️ Threat Assistant</div>
+          <div class="chatbot-messages" id="chatbotMessages"></div>
+          <div class="chatbot-input-area">
+            <input type="text" id="chatbotInput" placeholder="Ask threat assistant..." />
+            <button class="chatbot-send" id="chatbotSend">Send</button>
+          </div>
+        </div>
+        <div class="card" id="blockedDownloadsAlert" style="padding:10px;margin-bottom:16px;border:2px solid var(--bad);background:rgba(243,18,96,0.1);display:none">
+          <div class="section-title" style="color:var(--bad);font-size:14px">🚫 Blocked Downloads</div>
+          <div id="blockedDownloadsList" class="tiny" style="max-height:150px;overflow-y:auto;margin-top:8px"></div>
+          <button class="tiny" onclick="document.getElementById('blockedDownloadsAlert').style.display='none'" style="margin-top:8px;background:var(--card);border:1px solid var(--bord);padding:4px 8px;border-radius:4px;cursor:pointer">Dismiss</button>
+        </div>
+        <div class="card incidents">
+          <div class="section-title">Incidents</div>
+          <div class="tiny muted" style="margin-bottom:8px">Stored suspicious events (anomaly or YARA hits)</div>
+          <div id="incidents" class="list"></div>
+          <div class="tiny muted" id="incCount"></div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <script>
+    console.log('[Init] Starting application...');
+    let evtSource = null;
+    let paused = false;
+    let connected = false;
+    const processEventsDiv = document.getElementById('processEvents');
+    const networkEventsDiv = document.getElementById('networkEvents');
+    const fileEventsDiv = document.getElementById('fileEvents');
+    const incDiv = document.getElementById('incidents');
+    const conn = document.getElementById('conn');
+    const totalCountEl = document.getElementById('totalCount');
+    const procCountEl = document.getElementById('procCount');
+    const netCountEl = document.getElementById('netCount');
+    const fileCountEl = document.getElementById('fileCount');
+    const searchEl = document.getElementById('txtSearch');
+    const suspEl = document.getElementById('chkSusp');
+    const blockDownloadsEl = document.getElementById('chkBlockDownloads');
+    const btnConnect = document.getElementById('btnConnect');
+    const btnPause = document.getElementById('btnPause');
+    const btnTestMalicious = document.getElementById('btnTestMalicious');
+    const btnScanPage = document.getElementById('btnScanPage');
+    const btnTTPXHunter = document.getElementById('btnTTPXHunter');
+    
+    // Tab elements
+    const tabProcess = document.getElementById('tabProcess');
+    const tabNetwork = document.getElementById('tabNetwork');
+    const tabFile = document.getElementById('tabFile');
+    
+    // Event counters
+    let processCount = 0;
+    let networkCount = 0;
+    let fileCount = 0;
+
+    function setConn(ok){
+      connected = ok;
+      conn.innerHTML = (ok
+        ? '<span class="status-dot status-ok"></span>Connected'
+        : '<span class="status-dot status-bad"></span>Disconnected');
+      btnConnect.textContent = ok ? 'Disconnect' : 'Connect';
+      btnConnect.className = ok ? 'primary' : 'primary';
+    }
+
+    function severityOf(obj){
+      // Check if download was blocked - always high severity
+      if(obj.download_blocked) return 'high';
+      
+      // For file events, prioritize showing suspicious files
+      if(obj.event && obj.event.type === 'file_event') {
+        // File with YARA matches - high severity
+        if(obj.yara && obj.yara.length) {
+          // Filter out generic/benign YARA matches
+          const suspiciousRules = obj.yara.filter(rule => {
+            const ruleStr = String(rule).toLowerCase();
+            // Exclude generic matches - these match all Windows executables
+            if(ruleStr.includes('generic_pe') || ruleStr.includes('generic_pe_executable')) {
+              return false;
+            }
+            // Include actual threat indicators
+            return true;
+          });
+          // Only mark as high if there are actual suspicious rules
+          if(suspiciousRules.length > 0) return 'high';
+          // Generic PE match on file - still medium (could be malicious)
+          return 'med';
+        }
+        
+        // File with heuristics - medium to high
+        if(obj.heuristics && obj.heuristics.length > 0) {
+          // Check for high-risk heuristics
+          const highRiskHeuristics = ['eicar', 'malware', 'payload', 'shellcode', 'exploit', 'trojan', 'virus'];
+          const hasHighRisk = obj.heuristics.some(h => {
+            const hLower = String(h).toLowerCase();
+            return highRiskHeuristics.some(risk => hLower.includes(risk));
+          });
+          return hasHighRisk ? 'high' : 'med';
+        }
+        
+        // For file events, show even if low severity (so user can see all file activity)
+        return 'low';
+      }
+      
+      // Check for actual malicious YARA rules (exclude Generic_PE_Executable)
+      if(obj.yara && obj.yara.length) {
+        // Filter out generic/benign YARA matches
+        const suspiciousRules = obj.yara.filter(rule => {
+          const ruleStr = String(rule).toLowerCase();
+          // Exclude generic matches - these match all Windows executables
+          if(ruleStr.includes('generic_pe') || ruleStr.includes('generic_pe_executable')) {
+            return false;
+          }
+          // Include actual threat indicators
+          return true;
+        });
+        // Only mark as high if there are actual suspicious rules
+        if(suspiciousRules.length > 0) return 'high';
+        
+        // For downloads with generic PE, still medium risk (could be malicious)
+        if(obj.event && obj.event.is_download) return 'med';
+        
+        // For generic PE matches, check if it's a system process
+        if(obj.event && obj.event.exe) {
+          const exePath = String(obj.event.exe).toLowerCase();
+          const systemPaths = [
+            '\\windows\\system32\\',
+            '\\windows\\syswow64\\',
+            '\\program files\\',
+            '\\program files (x86)\\',
+            '\\windows\\'
+          ];
+          const isSystemProcess = systemPaths.some(path => exePath.includes(path));
+          if(isSystemProcess) return 'low'; // Normal Windows process
+        }
+        // Generic PE but not system process - medium risk
+        return 'med';
+      }
+      
+      // Heuristics detected - medium to high
+      if(obj.heuristics && obj.heuristics.length > 0) {
+        return obj.event && obj.event.is_download ? 'high' : 'med';
+      }
+      
+      // Anomaly detection (unusual CPU/memory patterns)
+      if(obj.detection && obj.detection.label === -1) return 'med';
+      
+      // MITRE ATT&CK mapping
+      if(obj.mitre && obj.mitre.length) return 'med';
+      
+      // Suspicious network connections
+      if(obj.event && obj.event.is_suspicious) return 'high';
+      
+      return 'low';
+    }
+
+    function matchFilters(obj){
+      const q = (searchEl.value || '').toLowerCase();
+      const ev = obj.event || {};
+      
+      // Build search text based on event type
+      let txt = '';
+      if (ev.type === 'process_sample') {
+        txt = [ev.name, ev.cmdline, ev.exe, ev.path].filter(Boolean).join(' ').toLowerCase();
+      } else if (ev.type === 'net_conn') {
+        txt = [
+          ev.remote_hostname,
+          ev.laddr ? `${ev.laddr.ip}:${ev.laddr.port}` : '',
+          ev.raddr ? `${ev.raddr.ip}:${ev.raddr.port}` : '',
+          ev.status,
+          ev.suspicious_reason
+        ].filter(Boolean).join(' ').toLowerCase();
+      } else if (ev.type === 'file_event') {
+        txt = [ev.path, ev.subtype].filter(Boolean).join(' ').toLowerCase();
+      }
+      
+      if (q && !txt.includes(q)) return false;
+      if (suspEl.checked){
+        const sev = severityOf(obj);
+        if (sev === 'low') return false;
+      }
+      return true;
+    }
+
+    function renderCounts(){
+      totalCountEl.textContent = processCount + networkCount + fileCount;
+      procCountEl.textContent = processCount;
+      netCountEl.textContent = networkCount;
+      fileCountEl.textContent = fileCount;
+    }
+
+    function badge(text, cls){ return `<span class="badge ${cls||''}">${text}</span>`; }
+
+    function renderEvent(obj){
+      if (!matchFilters(obj)) return;
+      const ev = obj.event || {};
+      const sev = severityOf(obj);
+      const sevCls = (sev==='high'?'sev-high':sev==='med'?'sev-med':'sev-low');
+      const el = document.createElement('div');
+      el.className = 'event';
+      
+      // Determine target container and update counter
+      let targetDiv, eventType;
+      if (ev.type === 'process_sample') {
+        targetDiv = processEventsDiv;
+        eventType = 'process';
+        processCount++;
+      } else if (ev.type === 'net_conn') {
+        targetDiv = networkEventsDiv;
+        eventType = 'network';
+        networkCount++;
+      } else if (ev.type === 'file_event') {
+        targetDiv = fileEventsDiv;
+        eventType = 'file';
+        fileCount++;
+      } else {
+        return; // Unknown event type
+      }
+      
+      // Render based on event type
+      if (eventType === 'process') {
+        el.innerHTML = `
+          <div class="title">
+            <div>
+              ${badge(sev.toUpperCase(), sevCls)}
+              <strong>${ev.name || 'Process'}</strong>
+              <span class="pill">pid ${ev.pid}</span>
+            </div>
+            <div class="tiny">${new Date((ev.timestamp||Date.now())*1000).toLocaleTimeString()}</div>
+          </div>
+          <div class="kv tiny">
+            <div>CPU</div><div>${ev.cpu_percent ?? '-'}%</div>
+            <div>MEM</div><div>${ev.mem_percent ?? '-'}%</div>
+            <div>EXE</div><div class="mono">${ev.exe || '-'}</div>
+            <div>CMD</div><div class="mono">${ev.cmdline || '-'}</div>
+          </div>
+          <div class="badgeb" style="margin-top:6px">
+            ${obj.yara ? badge('YARA: '+obj.yara.join(', '),'sev-high') : ''}
+            ${obj.detection ? badge('score '+Number(obj.detection.score||0).toFixed(3),'sev-med') : ''}
+          </div>
+          <div class="row" style="margin-top:8px">
+            <button data-action="kill">Kill process</button>
+            ${ev.exe ? '<button data-action="quar">Quarantine file</button>' : ''}
+          </div>
+        `;
+      } else if (eventType === 'network') {
+        el.innerHTML = `
+          <div class="title">
+            <div>
+              ${badge(sev.toUpperCase(), sevCls)}
+              <strong>${ev.is_browsing ? '🌐 Browsing Activity' : 'Network Connection'}</strong>
+              <span class="pill">pid ${ev.pid}</span>
+              ${ev.is_browsing ? '<span class="pill" style="background:var(--info);color:white">Browsing</span>' : ''}
+              ${ev.is_suspicious ? '<span class="badge sev-high">SUSPICIOUS</span>' : ''}
+            </div>
+            <div class="tiny">${new Date((ev.timestamp||Date.now())*1000).toLocaleTimeString()}</div>
+          </div>
+          <div class="kv tiny">
+            <div>Status</div><div>${ev.status || '-'}</div>
+            <div>Local</div><div class="mono">${ev.laddr ? (ev.laddr.ip+':'+ev.laddr.port) : '-'}</div>
+            <div>Remote</div><div class="mono">${ev.raddr ? (ev.raddr.ip+':'+ev.raddr.port) : '-'}</div>
+            ${ev.remote_hostname ? `<div>Domain</div><div class="mono">${ev.remote_hostname}</div>` : ''}
+            <div>FD</div><div>${ev.fd || '-'}</div>
+          </div>
+          <div class="badgeb" style="margin-top:6px">
+            ${obj.yara ? badge('YARA: '+obj.yara.join(', '),'sev-high') : ''}
+            ${ev.suspicious_reason ? badge(ev.suspicious_reason, 'sev-high') : ''}
+            ${ev.is_browsing ? badge('Web Traffic', 'sev-low') : ''}
+          </div>
+        `;
+      } else if (eventType === 'file') {
+        const isDownload = ev.is_download || ev.subtype === 'download_completed';
+        const isBlocked = obj.download_blocked || false;
+        el.innerHTML = `
+          <div class="title">
+            <div>
+              ${badge(sev.toUpperCase(), sevCls)}
+              <strong>${isDownload ? '📥 Download' : 'File'} ${ev.subtype || 'Event'}</strong>
+              ${isDownload ? '<span class="pill" style="background:var(--info);color:white;margin-left:6px;padding:2px 6px;font-size:11px">Download</span>' : ''}
+              ${isBlocked ? '<span class="badge sev-high" style="margin-left:6px">🚫 BLOCKED</span>' : ''}
+            </div>
+            <div class="tiny">${new Date((ev.timestamp||Date.now())*1000).toLocaleTimeString()}</div>
+          </div>
+          <div class="kv tiny">
+            <div>Path</div><div class="mono">${ev.path || '-'}</div>
+            ${ev.download_name ? `<div>Download</div><div class="mono">${ev.download_name}</div>` : ''}
+            <div>Type</div><div>${ev.subtype || '-'}</div>
+          </div>
+          <div class="badgeb" style="margin-top:6px">
+            ${obj.yara ? badge('YARA: '+obj.yara.join(', '),'sev-high') : ''}
+            ${obj.heuristics ? obj.heuristics.map(h => badge(h.substring(0, 40), 'sev-med')).join('') : ''}
+          </div>
+          ${isBlocked ? `
+          <div style="margin-top:8px;padding:8px;background:rgba(243,18,96,0.1);border-radius:8px;border:1px solid var(--bad)">
+            <div style="color:var(--bad);font-weight:600;font-size:13px">⚠️ Download Blocked Automatically</div>
+            <div class="tiny" style="margin-top:4px">File has been quarantined and deleted from downloads folder.</div>
+          </div>
+          ` : ''}
+          <div class="row" style="margin-top:8px">
+            ${!isBlocked ? '<button data-action="quar">Quarantine file</button>' : ''}
+            ${isDownload && !isBlocked ? '<button data-action="block">Block download</button>' : ''}
+          </div>
+        `;
+      }
+      
+      // Add action handlers
+      el.querySelectorAll('button[data-action]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          if (btn.dataset.action === 'kill'){
+            if(!confirm('Kill process '+ev.pid+' ?')) return;
+            await mitigate('kill_process', {pid: ev.pid});
+          } else if (btn.dataset.action === 'quar'){
+            const path = ev.exe || ev.path;
+            if(!path) return;
+            if(!confirm('Quarantine file '+path+' ?')) return;
+            await mitigate('quarantine_file', {path});
+          } else if (btn.dataset.action === 'block'){
+            const path = ev.path;
+            if(!path) return;
+            if(!confirm('Block and delete download: '+path+' ?')) return;
+            await mitigate('block_download', {path});
+          }
+        });
+      });
+      
+      // Add to appropriate container
+      targetDiv.prepend(el);
+      
+      // Trim lists
+      [processEventsDiv, networkEventsDiv, fileEventsDiv].forEach(div => {
+        while(div.childElementCount > 200){
+          div.removeChild(div.lastChild);
+        }
+      });
+      
+      renderCounts();
+    }
+
+    async function mitigate(action, payload){
+      try{
+        const res = await fetch('/api/mitigate', {
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body: JSON.stringify(Object.assign({action}, payload))
+        });
+        const j = await res.json();
+        alert(JSON.stringify(j, null, 2));
+      }catch(e){ alert('Mitigation failed: '+e); }
+    }
+
+    function connect(){
+      if (evtSource) {
+        evtSource.close();
+        evtSource = null;
+      }
+      console.log('[Connection] Connecting to /api/stream...');
+      setConn(false);
+      
+      try {
+        evtSource = new EventSource('/api/stream');
+        
+        evtSource.onopen = () => {
+          console.log('[Connection] ✓ Connected to event stream');
+          setConn(true);
+        };
+        
+        evtSource.onerror = (e) => {
+          console.error('[Connection] ✗ Connection error:', e);
+          setConn(false);
+          // Try to reconnect after 3 seconds
+          setTimeout(() => {
+            if (!connected && !evtSource || evtSource.readyState === EventSource.CLOSED) {
+              console.log('[Connection] Attempting to reconnect...');
+              connect();
+            }
+          }, 3000);
+        };
+        
+        evtSource.onmessage = (e) => {
+          if (paused) return;
+          try {
+            const obj = JSON.parse(e.data);
+            const evtType = obj.event?.type || 'unknown';
+            
+            // Log first 20 events for debugging
+            if (window.eventDebugCount === undefined) window.eventDebugCount = 0;
+            if (window.eventDebugCount < 20) {
+              const sev = severityOf(obj);
+              const willShow = matchFilters(obj);
+              console.log(`[Event #${++window.eventDebugCount}] Type: ${evtType}, Severity: ${sev}, WillShow: ${willShow}, SuspFilter: ${suspEl.checked}`, obj);
+            }
+            
+            // Show notification for blocked downloads
+            if (obj.event && obj.download_blocked) {
+              showDownloadBlockAlert(obj.event, obj);
+              updateBlockedDownloadsAlert(obj.event, obj);
+            }
+            
+            renderEvent(obj);
+          } catch(err) {
+            console.error('[Connection] Error parsing event:', err, e.data);
+          }
+        };
+      } catch(err) {
+        console.error('[Connection] Failed to create EventSource:', err);
+        setConn(false);
+        setTimeout(() => connect(), 3000); // Retry after 3 seconds
+      }
+    }
+
+    // Update blocked downloads alert panel
+    const blockedDownloadsAlert = document.getElementById('blockedDownloadsAlert');
+    const blockedDownloadsList = document.getElementById('blockedDownloadsList');
+    let blockedDownloadsCount = 0;
+
+    function updateBlockedDownloadsAlert(event, obj) {
+      blockedDownloadsCount++;
+      const fileName = event.download_name || event.path.split(/[/\\]/).pop() || 'Unknown';
+      const item = document.createElement('div');
+      item.style.cssText = 'padding:6px;margin-bottom:4px;background:rgba(0,0,0,0.2);border-radius:4px;border-left:3px solid var(--bad)';
+      item.innerHTML = `
+        <div style="font-weight:600;color:var(--bad)">${fileName}</div>
+        <div style="font-size:11px;color:var(--muted);margin-top:2px">
+          ${new Date((event.timestamp||Date.now())*1000).toLocaleTimeString()}
+          ${obj.yara && obj.yara.length ? ' • YARA: ' + obj.yara.slice(0, 2).join(', ') : ''}
+        </div>
+      `;
+      blockedDownloadsList.insertBefore(item, blockedDownloadsList.firstChild);
+      
+      // Limit displayed items
+      while(blockedDownloadsList.children.length > 5) {
+        blockedDownloadsList.removeChild(blockedDownloadsList.lastChild);
+      }
+      
+      // Show alert panel
+      blockedDownloadsAlert.style.display = 'block';
+      
+      // Update title
+      const title = blockedDownloadsAlert.querySelector('.section-title');
+      title.textContent = `🚫 Blocked Downloads (${blockedDownloadsCount})`;
+    }
+
+    // Show browser notification for blocked downloads
+    function showDownloadBlockAlert(event, obj) {
+      if (obj.download_blocked && 'Notification' in window && Notification.permission === 'granted') {
+        const fileName = event.download_name || event.path.split(/[/\\]/).pop() || 'Unknown';
+        new Notification('🛡️ Download Blocked', {
+          body: `Threat detected in: ${fileName}\nFile has been quarantined and deleted.`,
+          icon: '/static/favicon.ico',
+          tag: `blocked-${event.path}`,
+          requireInteraction: true
+        });
+      }
+    }
+
+    // Request notification permission on load
+    if ('Notification' in window && Notification.permission === 'default') {
+      Notification.requestPermission();
+    }
+
+    // Download blocking toggle
+    blockDownloadsEl.addEventListener('change', async () => {
+      const enabled = blockDownloadsEl.checked;
+      try {
+        const res = await fetch('/api/downloads/blocking', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled })
+        });
+        const data = await res.json();
+        if (data.status === 'ok') {
+          // Show brief feedback
+          const status = enabled ? 'enabled' : 'disabled';
+          console.log(`Download blocking ${status}`);
+        }
+      } catch (e) {
+        console.error('Failed to update download blocking:', e);
+        blockDownloadsEl.checked = !enabled; // Revert on error
+      }
+    });
+
+    // Load download blocking state
+    fetch('/api/downloads/blocking')
+      .then(res => res.json())
+      .then(data => {
+        if (blockDownloadsEl) {
+          blockDownloadsEl.checked = data.enabled;
+        }
+      })
+      .catch(e => console.error('Failed to load download blocking state:', e));
+
+    function disconnect(){
+      if (evtSource) {
+        evtSource.close();
+        evtSource = null;
+      }
+      setConn(false);
+      // Clear events when disconnected
+      processEventsDiv.innerHTML = '';
+      networkEventsDiv.innerHTML = '';
+      fileEventsDiv.innerHTML = '';
+      processCount = 0;
+      networkCount = 0;
+      fileCount = 0;
+      renderCounts();
+    }
+
+    btnConnect.addEventListener('click', () => {
+      if (connected) {
+        disconnect();
+      } else {
+        connect();
+      }
+    });
+    btnPause.addEventListener('click', () => {
+      paused = !paused;
+      btnPause.textContent = paused ? 'Resume' : 'Pause';
+    });
+
+    btnTestMalicious.addEventListener('click', () => {
+      window.location.href = '/test-malicious';
+    });
+
+    btnScanPage.addEventListener('click', () => {
+      window.location.href = '/scan-file';
+    });
+
+    btnTTPXHunter.addEventListener('click', () => {
+      window.location.href = '/ttpxhunter';
+    });
+
+    document.getElementById('btnIncidents').addEventListener('click', async () => {
+      const res = await fetch('/api/incidents');
+      const arr = await res.json();
+      document.getElementById('incCount').textContent = `${arr.length} stored`;
+      incDiv.innerHTML = '';
+      arr.forEach(inc => {
+        const ev = inc.event || {};
+        const it = document.createElement('div');
+        it.className = 'card';
+        it.innerHTML = `
+          <div class="row" style="justify-content:space-between">
+            <div><strong>Incident</strong> <span class="tiny muted">(${new Date(inc.ts*1000).toLocaleString()})</span></div>
+            ${inc.yara ? '<span class="badge sev-high">YARA</span>' : ''}
+          </div>
+          <div class="tiny mono" style="margin-top:6px">${ev.name || ev.type || ''} — pid ${ev.pid||'-'} ${ev.path?('— '+ev.path):''}</div>
+          <div class="badgeb" style="margin-top:6px">${(inc.mitre||[]).map(m => badge(m.technique_id)).join(' ')}</div>
+        `;
+        incDiv.prepend(it);
+      });
+    });
+
+    document.getElementById('btnYara').addEventListener('click', async () => {
+      try {
+        // Show loading state
+        const btn = document.getElementById('btnYara');
+        const originalText = btn.textContent;
+        btn.textContent = 'Reloading...';
+        btn.disabled = true;
+        
+        // Reload YARA
+        const res = await fetch('/api/yara/reload', {method:'POST'});
+        const reloadResult = await res.json();
+        
+        // Get detailed status
+        const statusRes = await fetch('/api/yara/status');
+        const status = await statusRes.json();
+        
+        // Show comprehensive results
+        let message = `YARA Engine: ${status.engine}\n`;
+        if (status.engine === 'yara') {
+          message += '✅ Full YARA engine active\n';
+          message += `📁 Rules loaded successfully\n`;
+        } else if (status.engine === 'fallback') {
+          message += '⚠️ YARA engine not available\n';
+          message += `🔍 Using fallback string matching\n`;
+          message += `📝 ${status.fallback_strings} patterns extracted from rule files\n`;
+        } else {
+          message += '❌ No YARA engine or rules found\n';
+          message += '💡 Install yara-python and add rules to yara_rules/ folder\n';
+        }
+        
+        if (reloadResult.status === 'ok') {
+          message += '\n✅ Reload completed successfully';
+        } else {
+          message += `\n⚠️ Reload result: ${reloadResult.status}`;
+        }
+        
+        alert(message);
+      } catch (e) {
+        alert('YARA reload failed: ' + e.message);
+      } finally {
+        // Restore button
+        const btn = document.getElementById('btnYara');
+        btn.textContent = 'Reload YARA';
+        btn.disabled = false;
+      }
+    });
+
+    // Tab switching
+    tabProcess.addEventListener('click', () => {
+      processEventsDiv.style.display = 'block';
+      networkEventsDiv.style.display = 'none';
+      fileEventsDiv.style.display = 'none';
+      tabProcess.style.background = 'var(--info)';
+      tabNetwork.style.background = 'var(--card)';
+      tabFile.style.background = 'var(--card)';
+    });
+    
+    tabNetwork.addEventListener('click', () => {
+      processEventsDiv.style.display = 'none';
+      networkEventsDiv.style.display = 'block';
+      fileEventsDiv.style.display = 'none';
+      tabProcess.style.background = 'var(--card)';
+      tabNetwork.style.background = 'var(--info)';
+      tabFile.style.background = 'var(--card)';
+    });
+    
+    tabFile.addEventListener('click', () => {
+      processEventsDiv.style.display = 'none';
+      networkEventsDiv.style.display = 'none';
+      fileEventsDiv.style.display = 'block';
+      tabProcess.style.background = 'var(--card)';
+      tabNetwork.style.background = 'var(--card)';
+      tabFile.style.background = 'var(--info)';
+    });
+    
+    // Initialize with Process tab active
+    tabProcess.style.background = 'var(--info)';
+
+    [searchEl, suspEl].forEach(el => el.addEventListener('input', () => {
+      [processEventsDiv, networkEventsDiv, fileEventsDiv].forEach(div => {
+        Array.from(div.children).forEach(card => card.remove());
+      });
+      processCount = 0;
+      networkCount = 0;
+      fileCount = 0;
+      renderCounts();
+    }));
+
+    // Auto-connect on page load
+    console.log('[Init] Setting up connection...');
+    connect();
+    console.log('[Init] Connection setup complete.');
+
+    // Download blocking toggle
+    blockDownloadsEl.addEventListener('change', async () => {
+      const enabled = blockDownloadsEl.checked;
+      try {
+        const res = await fetch('/api/downloads/blocking', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled })
+        });
+        const data = await res.json();
+        if (data.status === 'ok') {
+          // Show brief feedback
+          const status = enabled ? 'enabled' : 'disabled';
+          console.log(`Download blocking ${status}`);
+        }
+      } catch (e) {
+        console.error('Failed to update download blocking:', e);
+        blockDownloadsEl.checked = !enabled; // Revert on error
+      }
+    });
+
+    // Load download blocking state
+    fetch('/api/downloads/blocking')
+      .then(res => res.json())
+      .then(data => {
+        blockDownloadsEl.checked = data.enabled;
+      })
+      .catch(e => console.error('Failed to load download blocking state:', e));
+
+    // Show browser notification for blocked downloads
+    function showDownloadBlockAlert(event, obj) {
+      if (obj.download_blocked && 'Notification' in window && Notification.permission === 'granted') {
+        const fileName = event.download_name || event.path.split(/[/\\]/).pop();
+        new Notification('🛡️ Download Blocked', {
+          body: `Threat detected in: ${fileName}\nFile has been quarantined and deleted.`,
+          icon: '/static/favicon.ico',
+          tag: `blocked-${event.path}`
+        });
+      }
+    }
+
+    // Request notification permission on load
+    if ('Notification' in window && Notification.permission === 'default') {
+      Notification.requestPermission();
+    }
+
+    // Chatbot functionality
+    const chatbotMessages = document.getElementById('chatbotMessages');
+    const chatbotInput = document.getElementById('chatbotInput');
+    const chatbotSend = document.getElementById('chatbotSend');
+
+    function addChatMessage(text, isUser = false) {
+      const messageDiv = document.createElement('div');
+      messageDiv.className = `chatbot-message ${isUser ? 'user' : 'assistant'}`;
+      const bubble = document.createElement('div');
+      bubble.className = `chat-bubble ${isUser ? 'user' : 'assistant'}`;
+      bubble.textContent = text;
+      messageDiv.appendChild(bubble);
+      chatbotMessages.appendChild(messageDiv);
+      chatbotMessages.scrollTop = chatbotMessages.scrollHeight;
+      return messageDiv;
+    }
+
+    function addChatResponse(response) {
+      const messageDiv = document.createElement('div');
+      messageDiv.className = 'chatbot-message assistant';
+      
+      const bubble = document.createElement('div');
+      bubble.className = 'chat-bubble assistant';
+      bubble.innerHTML = `<strong>${response.message || 'Analysis Result'}</strong>`;
+      
+      const details = document.createElement('div');
+      details.className = 'chat-response-details';
+      
+      if (response.classification) {
+        const classification = document.createElement('div');
+        classification.className = 'chat-classification';
+        classification.innerHTML = `<strong>Classification:</strong> ${response.classification}`;
+        details.appendChild(classification);
+      }
+      
+      if (response.severity) {
+        const severity = document.createElement('div');
+        severity.style.marginTop = '6px';
+        const severityBadge = document.createElement('span');
+        severityBadge.className = `chat-severity ${response.severity.toLowerCase()}`;
+        severityBadge.textContent = `Severity: ${response.severity.toUpperCase()}`;
+        severity.appendChild(severityBadge);
+        details.appendChild(severity);
+      }
+      
+      if (response.mitigation) {
+        const mitigation = document.createElement('div');
+        mitigation.className = 'chat-mitigation';
+        mitigation.innerHTML = `<strong>Mitigation:</strong> ${response.mitigation}`;
+        details.appendChild(mitigation);
+      }
+      
+      bubble.appendChild(details);
+      messageDiv.appendChild(bubble);
+      chatbotMessages.appendChild(messageDiv);
+      chatbotMessages.scrollTop = chatbotMessages.scrollHeight;
+    }
+
+    async function sendChatMessage() {
+      const message = chatbotInput.value.trim();
+      if (!message) return;
+      
+      // Disable input and button
+      chatbotInput.disabled = true;
+      chatbotSend.disabled = true;
+      chatbotSend.innerHTML = '<span class="chatbot-loading"></span>Sending...';
+      
+      // Add user message
+      addChatMessage(message, true);
+      chatbotInput.value = '';
+      
+      try {
+        const response = await fetch('/chatbot/analyze', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: message })
+        });
+        
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        
+        const data = await response.json();
+        addChatResponse(data);
+      } catch (error) {
+        addChatMessage('Sorry, I encountered an error. Please try again.', false);
+      } finally {
+        // Re-enable input and button
+        chatbotInput.disabled = false;
+        chatbotSend.disabled = false;
+        chatbotSend.textContent = 'Send';
+        chatbotInput.focus();
+      }
+    }
+
+    chatbotSend.addEventListener('click', sendChatMessage);
+    chatbotInput.addEventListener('keypress', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendChatMessage();
+      }
+    });
+
+    // Welcome message
+    setTimeout(() => {
+      addChatMessage('Hello! I\'m your threat assistant. Ask me about security threats, analysis, or get help with incidents.', false);
+    }, 500);
+  </script>
+</body>
+</html>

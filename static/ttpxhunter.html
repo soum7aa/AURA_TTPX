@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Adaptive Unified Real-time Analyzer — TTP Extraction</title>
+  <style>
+    :root{
+      --bg:#0b0f14; --fg:#e6edf3; --muted:#9fb0c3; --card:#121822; --bord:#1c2633;
+      --ok:#17c964; --warn:#f5a524; --bad:#f31260; --info:#0070f3;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,'Helvetica Neue',Arial,'Noto Sans','Apple Color Emoji','Segoe UI Emoji','Segoe UI Symbol';}
+    header{position:sticky;top:0;z-index:10;background:linear-gradient(180deg,rgba(11,15,20,.95),rgba(11,15,20,.6));backdrop-filter:blur(8px);border-bottom:1px solid var(--bord);}
+    .wrap{max-width:1000px;margin:0 auto;padding:16px}
+    h1{font-size:20px;margin:0 0 4px 0}
+    .sub{color:var(--muted);font-size:13px}
+    .toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+    button,input,select,textarea{background:#0e141d;color:var(--fg);border:1px solid var(--bord);border-radius:8px;padding:8px 10px;font-size:14px}
+    button{cursor:pointer}
+    button.primary{background:#0e1f36;border-color:#173657}
+    button:disabled{opacity:.6;cursor:not-allowed}
+    textarea{resize:vertical;min-height:120px;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;width:100%}
+    main{padding:24px 16px 40px}
+    .card{background:var(--card);border:1px solid var(--bord);border-radius:14px;padding:18px;margin:0 auto;max-width:900px;margin-bottom:16px}
+    .section-title{font-weight:600;margin:0 0 12px 0}
+    .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+    .row-full{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+    .pill{background:#0e141d;border:1px solid var(--bord);border-radius:8px;padding:4px 8px;font-size:12px;color:var(--muted)}
+    .tiny{font-size:12px;color:var(--muted)}
+    .badge{border:1px solid var(--bord);border-radius:999px;padding:4px 8px;font-size:12px;display:inline-flex;align-items:center;gap:6px;margin:2px}
+    .status-dot{display:inline-block;width:10px;height:10px;border-radius:50%}
+    .status-ok{background:var(--ok)}
+    .status-warn{background:var(--warn)}
+    .status-bad{background:var(--bad)}
+    .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace}
+    .result-block{margin-top:16px;border:1px solid var(--bord);border-radius:12px;padding:14px}
+    .muted{color:var(--muted)}
+    .ttp-group{margin-bottom:16px;padding:12px;background:rgba(0,112,243,0.05);border:1px solid var(--bord);border-radius:8px}
+    .ttp-type{font-weight:600;color:var(--info);margin-bottom:8px}
+    .ttp-example{padding:6px 10px;background:rgba(0,0,0,0.3);border-radius:6px;margin:4px 0;font-size:13px}
+    .confidence{color:var(--muted);font-size:11px;margin-left:8px}
+    .loading{display:inline-block;width:16px;height:16px;border:2px solid var(--muted);border-top-color:var(--info);border-radius:50%;animation:spin 0.8s linear infinite;margin-right:8px}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    .error-box{background:rgba(243,18,96,0.1);border:1px solid var(--bad);border-radius:8px;padding:12px;color:var(--bad);margin-top:12px}
+    .info-box{background:rgba(0,112,243,0.1);border:1px solid var(--info);border-radius:8px;padding:12px;color:var(--info);margin-top:12px}
+    .stats{display:flex;gap:16px;flex-wrap:wrap;margin-top:12px}
+    .stat-item{padding:8px 12px;background:rgba(0,0,0,0.2);border-radius:6px;font-size:13px}
+    .stat-label{color:var(--muted);font-size:11px}
+    .stat-value{font-weight:600;color:var(--fg)}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <div style="display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap">
+        <div>
+          <h1>🎯 TTP Extraction (TTPXHunter)</h1>
+          <div class="sub">Extract Tactics, Techniques, and Procedures from threat reports using AI</div>
+        </div>
+        <div class="toolbar" style="margin:0">
+          <button id="btnDashboard" title="Back to live dashboard">⬅️ Dashboard</button>
+          <button id="btnScanPage" class="primary" title="Scan a file">🗂️ Scan File</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Status Check Card -->
+    <div class="card" id="statusCard">
+      <div class="section-title">System Status</div>
+      <div id="statusContent">
+        <div class="tiny muted">Checking TTPXHunter availability...</div>
+      </div>
+    </div>
+
+    <!-- Input Card -->
+    <div class="card">
+      <div class="section-title">Extract TTPs from Threat Report</div>
+          <p class="tiny muted" style="margin-bottom:16px">
+        Upload a PDF, DOCX, or text file containing a threat report, or paste text directly. TTPXHunter will extract Tactics, Techniques, and Procedures.
+      </p>
+      
+      <!-- Tabs for File/Text Input -->
+      <div class="row" style="margin-bottom:12px;gap:4px">
+        <button id="tabFile" class="pill" style="background:var(--info);border:1px solid var(--info);cursor:pointer">📄 File Upload</button>
+        <button id="tabText" class="pill" style="background:var(--card);border:1px solid var(--bord);cursor:pointer">📝 Text Input</button>
+      </div>
+
+      <!-- File Upload Section -->
+      <div id="fileSection" style="display:block">
+        <div class="row">
+          <input id="fileInput" type="file" style="flex:1" accept=".pdf,.txt,.md,.doc,.docx,.log" />
+          <button id="btnExtractFile" class="primary" disabled>Extract TTPs</button>
+        </div>
+        <div id="fileMeta" class="tiny muted" style="margin-top:8px">Select a PDF, DOCX, or text file to extract TTPs.</div>
+      </div>
+
+      <!-- Text Input Section -->
+      <div id="textSection" style="display:none">
+        <div class="row-full">
+          <textarea id="textInput" placeholder="Paste threat report text here...&#10;&#10;Example:&#10;APT29 used PowerShell to establish persistence and exfiltrate data to C2 servers. The malware created scheduled tasks and modified registry keys."></textarea>
+        </div>
+        <div class="row">
+          <button id="btnExtractText" class="primary">Extract TTPs</button>
+          <button id="btnClearText" style="margin-left:auto">Clear</button>
+        </div>
+      </div>
+
+      <!-- Settings -->
+      <div class="row" style="margin-top:16px;padding-top:16px;border-top:1px solid var(--bord)">
+        <label class="tiny muted">Minimum Confidence:</label>
+        <input type="number" id="minConfidence" value="0.01" min="0" max="1" step="0.01" style="width:80px" />
+        <span class="tiny muted">(0.0 - 1.0) - Lower = more results</span>
+      </div>
+
+      <!-- Results -->
+      <div id="extractResults" class="result-block" style="display:none;margin-top:24px">
+        <div class="section-title">Extracted TTPs</div>
+        <div id="resultsContent"></div>
+      </div>
+
+      <!-- Error Display -->
+      <div id="errorDisplay" style="display:none"></div>
+    </div>
+  </main>
+
+  <script>
+    const fileInput = document.getElementById('fileInput');
+    const btnExtractFile = document.getElementById('btnExtractFile');
+    const btnExtractText = document.getElementById('btnExtractText');
+    const btnClearText = document.getElementById('btnClearText');
+    const textInput = document.getElementById('textInput');
+    const fileMeta = document.getElementById('fileMeta');
+    const extractResults = document.getElementById('extractResults');
+    const resultsContent = document.getElementById('resultsContent');
+    const errorDisplay = document.getElementById('errorDisplay');
+    const statusCard = document.getElementById('statusCard');
+    const statusContent = document.getElementById('statusContent');
+    const minConfidence = document.getElementById('minConfidence');
+    const tabFile = document.getElementById('tabFile');
+    const tabText = document.getElementById('tabText');
+    const fileSection = document.getElementById('fileSection');
+    const textSection = document.getElementById('textSection');
+    const btnDashboard = document.getElementById('btnDashboard');
+    const btnScanPage = document.getElementById('btnScanPage');
+    
+    // Store current extraction result for download
+    let currentResultData = null;
+
+    // Navigation
+    btnDashboard.addEventListener('click', () => {
+      window.location.href = '/';
+    });
+    btnScanPage.addEventListener('click', () => {
+      window.location.href = '/scan-file';
+    });
+
+    // Tab switching
+    tabFile.addEventListener('click', () => {
+      fileSection.style.display = 'block';
+      textSection.style.display = 'none';
+      tabFile.style.background = 'var(--info)';
+      tabFile.style.borderColor = 'var(--info)';
+      tabText.style.background = 'var(--card)';
+      tabText.style.borderColor = 'var(--bord)';
+    });
+    tabText.addEventListener('click', () => {
+      fileSection.style.display = 'none';
+      textSection.style.display = 'block';
+      tabFile.style.background = 'var(--card)';
+      tabFile.style.borderColor = 'var(--bord)';
+      tabText.style.background = 'var(--info)';
+      tabText.style.borderColor = 'var(--info)';
+    });
+
+    // Clear text
+    btnClearText.addEventListener('click', () => {
+      textInput.value = '';
+    });
+
+    // Check status on load
+    async function checkStatus() {
+      try {
+        const response = await fetch('/api/ttpxhunter/status');
+        const data = await response.json();
+        
+        if (data.status === 'ok') {
+          const deps = data.dependencies || {};
+          const modelOk = data.model_available;
+          const modelError = data.model_error;
+          
+          let statusHtml = '<div style="display:flex;flex-direction:column;gap:8px">';
+          
+          // Dependencies status
+          statusHtml += '<div class="tiny muted">Dependencies:</div>';
+          statusHtml += '<div style="display:flex;gap:12px;flex-wrap:wrap">';
+          for (const [dep, available] of Object.entries(deps)) {
+            if (dep !== 'model_loaded') {
+              const icon = available ? '✅' : '❌';
+              const color = available ? 'var(--ok)' : 'var(--bad)';
+              statusHtml += `<span style="color:${color};font-size:12px">${icon} ${dep}</span>`;
+            }
+          }
+          statusHtml += '</div>';
+          
+          // Model status
+          if (modelOk) {
+            statusHtml += '<div class="info-box" style="margin-top:8px">✅ TTPXHunter model loaded and ready</div>';
+          } else {
+            statusHtml += `<div class="error-box" style="margin-top:8px">⚠️ Model not loaded${modelError ? ': ' + modelError : ''}</div>`;
+            statusHtml += '<div class="tiny muted" style="margin-top:4px">The model will be loaded automatically on first use.</div>';
+          }
+          
+          statusHtml += '</div>';
+          statusContent.innerHTML = statusHtml;
+        } else {
+          statusContent.innerHTML = `<div class="error-box">Error checking status: ${data.error || 'Unknown error'}</div>`;
+        }
+      } catch (error) {
+        statusContent.innerHTML = `<div class="error-box">Failed to check status: ${error.message}</div>`;
+      }
+    }
+    checkStatus();
+
+    // File input handler
+    fileInput.addEventListener('change', () => {
+      const file = fileInput.files && fileInput.files[0];
+      if (file) {
+        btnExtractFile.disabled = false;
+        fileMeta.innerHTML = `Selected: <strong>${file.name}</strong> (${(file.size / 1024).toFixed(1)} KB)`;
+      } else {
+        btnExtractFile.disabled = true;
+        fileMeta.innerHTML = 'Select a PDF or text file to extract TTPs.';
+      }
+    });
+
+    // Extract from file
+    btnExtractFile.addEventListener('click', async () => {
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      
+      extractResults.style.display = 'none';
+      errorDisplay.style.display = 'none';
+      btnExtractFile.disabled = true;
+      btnExtractFile.innerHTML = '<span class="loading"></span>Extracting...';
+      
+      try {
+        const formData = new FormData();
+        formData.append('file', file);
+        formData.append('min_confidence', minConfidence.value);
+        
+        const response = await fetch('/api/ttpxhunter/extract', {
+          method: 'POST',
+          body: formData
+        });
+        
+        const data = await response.json();
+        
+        if (data.status === 'success') {
+          displayResults(data);
+        } else {
+          showError(data.error || 'Extraction failed');
+          currentResultData = null;
+        }
+      } catch (error) {
+        showError(`Request failed: ${error.message}`);
+        currentResultData = null;
+      } finally {
+        btnExtractFile.disabled = false;
+        btnExtractFile.innerHTML = 'Extract TTPs';
+      }
+    });
+
+    // Extract from text
+    btnExtractText.addEventListener('click', async () => {
+      const text = textInput.value.trim();
+      if (!text) {
+        showError('Please enter some text to analyze');
+        return;
+      }
+      
+      extractResults.style.display = 'none';
+      errorDisplay.style.display = 'none';
+      btnExtractText.disabled = true;
+      btnExtractText.innerHTML = '<span class="loading"></span>Extracting...';
+      
+      try {
+        const response = await fetch('/api/ttpxhunter/extract', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            text: text,
+            min_confidence: parseFloat(minConfidence.value)
+          })
+        });
+        
+        const data = await response.json();
+        
+        if (data.status === 'success') {
+          displayResults(data);
+        } else {
+          showError(data.error || 'Extraction failed');
+        }
+      } catch (error) {
+        showError(`Request failed: ${error.message}`);
+      } finally {
+        btnExtractText.disabled = false;
+        btnExtractText.innerHTML = 'Extract TTPs';
+      }
+    });
+
+    function displayResults(data) {
+      const ttps = data.ttps || [];
+      const totalTTPs = data.total_ttps || 0;
+      const textLength = data.text_length || 0;
+      const fileName = data.file || 'Text Input';
+      
+      if (ttps.length === 0) {
+        resultsContent.innerHTML = '<div class="info-box">No TTPs found in the input. Try lowering the confidence threshold or check if the text contains threat-related content.</div>';
+        extractResults.style.display = 'block';
+        return;
+      }
+      
+      let html = `<div class="stats">
+        <div class="stat-item">
+          <div class="stat-label">File</div>
+          <div class="stat-value">${fileName}</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-label">Text Length</div>
+          <div class="stat-value">${textLength.toLocaleString()} chars</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-label">TTP Types</div>
+          <div class="stat-value">${ttps.length}</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-label">Total TTPs</div>
+          <div class="stat-value">${totalTTPs}</div>
+        </div>
+      </div>`;
+      
+      html += '<div style="margin-top:20px">';
+      
+      ttps.forEach(ttpGroup => {
+        html += `<div class="ttp-group">
+          <div class="ttp-type">${ttpGroup.type} (${ttpGroup.count} found)</div>`;
+        
+        if (ttpGroup.examples && ttpGroup.examples.length > 0) {
+          ttpGroup.examples.forEach(example => {
+            html += `<div class="ttp-example">
+              "${example.text}"
+              <span class="confidence">confidence: ${(example.confidence * 100).toFixed(1)}%</span>
+            </div>`;
+          });
+          
+          if (ttpGroup.count > ttpGroup.examples.length) {
+            html += `<div class="tiny muted" style="margin-top:4px">... and ${ttpGroup.count - ttpGroup.examples.length} more</div>`;
+          }
+        }
+        
+        html += '</div>';
+      });
+      
+      html += '</div>';
+      
+      // Add download buttons
+      html += `
+        <div style="margin-top:24px;padding-top:20px;border-top:1px solid var(--bord);display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <div style="font-weight:600;color:var(--fg)">📥 Download Report:</div>
+          <button class="primary" onclick="downloadReport('txt')" style="cursor:pointer">📄 Text (.txt)</button>
+          <button class="primary" onclick="downloadReport('json')" style="cursor:pointer">📋 JSON (.json)</button>
+          <button class="primary" onclick="downloadReport('html')" style="cursor:pointer">🌐 HTML (.html)</button>
+          <button class="primary" onclick="downloadReport('csv')" style="cursor:pointer">📊 CSV (.csv)</button>
+        </div>
+      `;
+      
+      resultsContent.innerHTML = html;
+      extractResults.style.display = 'block';
+      currentResultData = data; // Store for download
+    }
+    
+    // Download report function
+    async function downloadReport(format) {
+      if (!currentResultData) {
+        showError('No extraction results available to download');
+        return;
+      }
+      
+      try {
+        const response = await fetch('/api/ttpxhunter/download_report', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            result_data: currentResultData,
+            format: format
+          })
+        });
+        
+        if (!response.ok) {
+          const errorData = await response.json().catch(() => ({}));
+          throw new Error(errorData.error || `HTTP ${response.status}`);
+        }
+        
+        // Get filename from Content-Disposition header
+        const contentDisposition = response.headers.get('Content-Disposition');
+        let filename = `TTP_Report_${Date.now()}.${format}`;
+        if (contentDisposition) {
+          const filenameMatch = contentDisposition.match(/filename="(.+)"/);
+          if (filenameMatch) {
+            filename = filenameMatch[1];
+          }
+        }
+        
+        // Download file
+        const blob = await response.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        window.URL.revokeObjectURL(url);
+        
+      } catch (error) {
+        showError(`Download failed: ${error.message}`);
+      }
+    }
+    
+    // Make downloadReport available globally
+    window.downloadReport = downloadReport;
+
+    function showError(message) {
+      errorDisplay.innerHTML = `<div class="error-box">❌ Error: ${message}</div>`;
+      errorDisplay.style.display = 'block';
+      setTimeout(() => {
+        errorDisplay.style.display = 'none';
+      }, 10000);
+    }
+  </script>
+</body>
+</html>
+
